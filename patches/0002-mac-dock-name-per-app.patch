@@ -1,0 +1,80 @@
+diff -ru a/dlls/winemac.drv/cocoa_app.m b/dlls/winemac.drv/cocoa_app.m
+--- a/dlls/winemac.drv/cocoa_app.m	2026-12-19 23:04:58
++++ b/dlls/winemac.drv/cocoa_app.m	2026-12-19 23:04:58
+@@ -128,6 +128,31 @@
+ 
+ 
+ 
++/* SeventySeven: name shown in the Dock / app switcher. LaunchServices names an
++ * unbundled process after its executable ("wine"); set the display name to the
++ * bundle name the loader chose (CrossOver Hack 13438). Same approach as Chromium. */
++static void s77_set_dock_name(NSString *name)
++{
++    typedef CFTypeRef (*get_asn_fn)(void);
++    typedef OSStatus (*set_item_fn)(int, CFTypeRef, CFStringRef, CFStringRef, CFDictionaryRef *);
++    CFBundleRef ls;
++    get_asn_fn get_asn;
++    set_item_fn set_item;
++    CFStringRef *key;
++    CFTypeRef asn;
++
++    if (![name length]) return;
++    ls = CFBundleGetBundleWithIdentifier(CFSTR("com.apple.LaunchServices"));
++    if (!ls) return;
++    get_asn = (get_asn_fn)CFBundleGetFunctionPointerForName(ls, CFSTR("_LSGetCurrentApplicationASN"));
++    set_item = (set_item_fn)CFBundleGetFunctionPointerForName(ls, CFSTR("_LSSetApplicationInformationItem"));
++    key = (CFStringRef *)CFBundleGetDataPointerForName(ls, CFSTR("_kLSDisplayNameKey"));
++    if (!get_asn || !set_item || !key || !*key) return;
++    asn = get_asn();
++    if (!asn) return;
++    set_item(-2 /* kLSDefaultSessionID */, asn, *key, (CFStringRef)name, NULL);
++}
++
+ @implementation WineApplicationController
+ 
+     @synthesize keyboardType, lastFlagsChanged;
+@@ -327,6 +352,7 @@
+             }
+ 
+             [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
++            s77_set_dock_name([[NSBundle mainBundle] objectForInfoDictionaryKey:(NSString*)kCFBundleNameKey]);
+ 
+             if (activateIfTransformed)
+                 [self tryToActivateIgnoringOtherApps:YES];
+diff -ru a/loader/main.c b/loader/main.c
+--- a/loader/main.c	2026-12-19 23:04:58
++++ b/loader/main.c	2026-12-19 23:04:58
+@@ -25,6 +25,7 @@
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
++#include <strings.h>
+ #include <sys/mman.h>
+ #include <sys/types.h>
+ #include <sys/stat.h>
+@@ -247,6 +248,25 @@
+     }
+     else
+         new_bundle_name_len = strlen(new_bundle_name);
++
++    /* SeventySeven: friendly names per executable, e.g.
++     * S77_APP_NAMES="steamwebhelper=Steam;steam=Steam;FF8_EN=Final Fantasy VIII" */
++    {
++        const char *map = getenv("S77_APP_NAMES"), *entry, *eq, *end;
++        for (entry = map; entry && *entry; entry = end + (*end ? 1 : 0))
++        {
++            end = strchr(entry, ';');
++            if (!end) end = entry + strlen(entry);
++            eq = memchr(entry, '=', end - entry);
++            if (eq && (size_t)(eq - entry) == new_bundle_name_len &&
++                !strncasecmp(entry, new_bundle_name, new_bundle_name_len) && end > eq + 1)
++            {
++                new_bundle_name = eq + 1;
++                new_bundle_name_len = end - (eq + 1);
++                break;
++            }
++        }
++    }
+ 
+     if (!new_bundle_name_len)
+         return;
