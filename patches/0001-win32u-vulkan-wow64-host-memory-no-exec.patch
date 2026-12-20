@@ -14,9 +14,9 @@
          return VK_ERROR_OUT_OF_HOST_MEMORY;
      }
 +
-+    /* SeventySeven: en procesos sin DEP (juegos viejos de 32 bits) Wine fuerza PROT_EXEC en toda la
-+     * memoria. macOS no deja que la GPU (IOKit/Metal) use páginas ejecutables y dispara EXC_GUARD
-+     * en cada acceso: el juego cae a 1-2 FPS. La memoria importada a Vulkan nunca se ejecuta. */
++    /* SeventySeven: in processes without DEP (old 32-bit games) Wine forces PROT_EXEC on all
++     * memory. macOS does not let the GPU (IOKit/Metal) use executable pages and raises EXC_GUARD
++     * on every access: the game drops to 1-2 FPS. Memory imported into Vulkan is never executed. */
 +    if (!getenv( "WINE_VK_KEEP_EXEC" )) mprotect( mapping, alloc_size, PROT_READ | PROT_WRITE );
  
      if ((res = device->p_vkGetMemoryHostPointerPropertiesEXT( device->host.device, VK_EXTERNAL_MEMORY_HANDLE_TYPE_HOST_ALLOCATION_BIT_EXT,
@@ -26,9 +26,9 @@
      physical_device->extensions = extensions;
  
 -    if (zero_bits && physical_device->extensions.has_VK_EXT_map_memory_placed && physical_device->extensions.has_VK_KHR_map_memory2)
-+    /* SeventySeven: WINE_VK_NO_PLACED_MAP=1 evita VK_EXT_map_memory_placed en WOW64.
-+     * En macOS 27 + MoltenVK el placed map remapea sobre la reserva de 32 bits y provoca
-+     * tormentas de EXC_GUARD (el juego cae a 1-2 FPS). Se usa VK_EXT_external_memory_host. */
++    /* SeventySeven: WINE_VK_NO_PLACED_MAP=1 avoids VK_EXT_map_memory_placed in WOW64.
++     * On macOS 27 + MoltenVK the placed map remaps over the 32-bit reservation and causes
++     * EXC_GUARD storms (the game drops to 1-2 FPS). VK_EXT_external_memory_host is used instead. */
 +    if (zero_bits && getenv( "WINE_VK_NO_PLACED_MAP" ))
 +        TRACE( "VK_EXT_map_memory_placed disabled by WINE_VK_NO_PLACED_MAP\n" );
 +    else if (zero_bits && physical_device->extensions.has_VK_EXT_map_memory_placed && physical_device->extensions.has_VK_KHR_map_memory2)

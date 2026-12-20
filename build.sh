@@ -1,13 +1,13 @@
 #!/bin/bash
-# SeventySeven Engine — compila Wine desde el código fuente de CrossOver (LGPL).
+# SeventySeven Engine — builds Wine from CodeWeavers' CrossOver sources (LGPL).
 #
-# Uso:  ./build.sh configure | build | install | all
+# Usage:  ./build.sh configure | build | install | all
 #
-# Se compila como x86_64 (corre en Apple Silicon con Rosetta 2), en modo wow64
-# (--enable-archs=i386,x86_64) para soportar juegos de 32 y 64 bits.
+# Built as x86_64 (runs on Apple Silicon under Rosetta 2), in wow64 mode
+# (--enable-archs=i386,x86_64) so it runs both 32 and 64-bit games.
 #
-# Librerías: para compilar se usan los encabezados de Homebrew/código CrossOver;
-# para enlazar y correr, las .dylib x86_64 de deps/lib (freetype, gnutls, MoltenVK, SDL2).
+# Libraries: headers come from Homebrew and the CrossOver sources;
+# linking and running use the x86_64 .dylibs in deps/lib (freetype, gnutls, MoltenVK, SDL2).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
@@ -27,7 +27,7 @@ export MACOSX_DEPLOYMENT_TARGET=13.0
 CC="clang -arch x86_64 -isysroot $SDK"
 CXX="clang++ -arch x86_64 -isysroot $SDK"
 
-# Encabezados (independientes de la arquitectura) y librerías x86_64
+# Headers (architecture independent) and x86_64 libraries
 HB=/opt/homebrew/opt
 export FREETYPE_CFLAGS="-I$ROOT/src/sources/freetype/include"
 export FREETYPE_LIBS="-L$DEPS/lib -lfreetype"
@@ -43,25 +43,25 @@ export LDFLAGS="-L$DEPS/lib -Wl,-rpath,@loader_path/../../ -Wl,-rpath,@loader_pa
 step_deps() {
   mkdir -p "$DEPS/lib"
   local from="$HOME/Library/Application Support/SeventySeven/runtime/wine-sikarugir-10.0_6/lib"
-  # Todas las .dylib x86_64 del motor de referencia (freetype, gnutls y sus dependencias: z, png, bz2, nettle...)
+  # Every x86_64 .dylib from the reference engine (freetype, gnutls and their dependencies: z, png, bz2, nettle...)
   cp -a "$from/"*.dylib "$DEPS/lib/" 2>/dev/null || true
   rm -f "$DEPS/lib/libMoltenVK.dylib"; cp "$DEPS/lib/libMVK.dylib" "$DEPS/lib/libMoltenVK.dylib"
   install_name_tool -id @rpath/libMoltenVK.dylib "$DEPS/lib/libMoltenVK.dylib" 2>/dev/null; codesign -f -s - "$DEPS/lib/libMoltenVK.dylib" 2>/dev/null
   ln -sf libSDL2-2.0.0.dylib "$DEPS/lib/libSDL2.dylib"
-  # Nombres internos con ruta (@rpath/archivo-real): configure los usa para saber qué cargar con dlopen.
+  # Install names with a path (@rpath/real-file): configure uses them to decide what to dlopen.
   for f in "$DEPS/lib/"*.dylib; do
     [ -L "$f" ] && continue
     id=$(otool -D "$f" | tail -1)
     case "$id" in */*) ;; *) install_name_tool -id "@rpath/$(basename "$f")" "$f" 2>/dev/null; codesign -f -s - "$f" 2>/dev/null ;; esac
   done
-  echo "deps listas en $DEPS/lib"
+  echo "deps ready in $DEPS/lib"
 }
 
 step_patch() {
-  # Parches SeventySeven sobre el código de CrossOver (se publican en patches/ por la LGPL)
+  # SeventySeven patches on top of the CrossOver sources (published in patches/ as the LGPL requires)
   for p in "$ROOT/patches/"*.patch; do
     [ -e "$p" ] || continue
-    if patch -d "$SRC" -p1 -N --dry-run -s < "$p" >/dev/null 2>&1; then patch -d "$SRC" -p1 -N -s < "$p" && echo "aplicado $(basename "$p")"; else echo "ya aplicado: $(basename "$p")"; fi
+    if patch -d "$SRC" -p1 -N --dry-run -s < "$p" >/dev/null 2>&1; then patch -d "$SRC" -p1 -N -s < "$p" && echo "applied $(basename "$p")"; else echo "already applied: $(basename "$p")"; fi
   done
 }
 
@@ -92,9 +92,9 @@ step_configure() {
 
 step_build() {
   cd "$BUILD"
-  # macOS borra DYLD_* al pasar por /bin/bash; las herramientas buscan las .dylib en la carpeta actual
+  # macOS strips DYLD_* when going through /bin/bash, so the build tools find the .dylibs in the current folder
   for f in "$DEPS/lib/"*.dylib; do ln -sf "$f" "$BUILD/$(basename "$f")"; done
-  # Las herramientas de compilación (sfnt2fon, etc.) cargan freetype al ejecutarse
+  # Build tools (sfnt2fon, etc.) load freetype when they run
   arch -x86_64 /bin/bash -c "export PATH='$PATH' DEVELOPER_DIR='$DEVELOPER_DIR' MACOSX_DEPLOYMENT_TARGET='$MACOSX_DEPLOYMENT_TARGET' DYLD_FALLBACK_LIBRARY_PATH='$DEPS/lib:/usr/lib'; make -j$JOBS"
 }
 
@@ -107,7 +107,7 @@ step_install() {
   mkdir -p "$PREFIX/share/vulkan/icd.d"
   printf '{\n  "file_format_version": "1.0.0",\n  "ICD": { "library_path": "../../../lib/libMVK.dylib", "api_version": "1.4.0" }\n}\n' \
     > "$PREFIX/share/vulkan/icd.d/MoltenVK_icd.json"
-  # DXMT (D3D11 → Metal) dentro del motor: necesario para que Steam (CEF/ANGLE) dibuje su ventana en Wine 11.
+  # DXMT (D3D11 → Metal) inside the engine: needed for Steam (CEF/ANGLE) to draw its window on Wine 11.
   local X="$HOME/Library/Application Support/SeventySeven/runtime/dxmt/v0.81"
   if [ -d "$X" ]; then
     mkdir -p "$PREFIX/lib/wine/dxmt-backup"
@@ -120,7 +120,7 @@ step_install() {
     done
     cp "$X/x86_64-unix/winemetal.so" "$PREFIX/lib/wine/x86_64-unix/"
   fi
-  echo "SeventySeven Engine instalado en $PREFIX"
+  echo "SeventySeven Engine installed in $PREFIX"
 }
 
 case "${1:-all}" in
@@ -130,5 +130,5 @@ case "${1:-all}" in
   build) step_build ;;
   install) step_install ;;
   all) step_configure && step_build && step_install ;;
-  *) echo "uso: $0 deps|configure|build|install|all"; exit 1 ;;
+  *) echo "usage: $0 deps|configure|build|install|all"; exit 1 ;;
 esac
