@@ -1,0 +1,7 @@
+downloads/
+src/
+build/
+dist/
+deps/
+*.log
+.DS_Store
