@@ -1,0 +1,46 @@
+diff -ru a/dlls/ntdll/unix/loader.c b/dlls/ntdll/unix/loader.c
+--- a/dlls/ntdll/unix/loader.c	2026-12-20 09:13:39
++++ b/dlls/ntdll/unix/loader.c	2026-12-20 09:13:39
+@@ -32,6 +32,7 @@
+ #include <signal.h>
+ #include <spawn.h>
+ #include <string.h>
++#include <strings.h>
+ #include <stdlib.h>
+ #include <sys/types.h>
+ #include <sys/stat.h>
+@@ -554,9 +555,33 @@
+         exe_name_len = strlen(exe_name);
+ 
+     if (exe_name_len)
+-        ret = strdup(exe_name);
++        ret = strndup(exe_name, exe_name_len);
+     else
+         ret = NULL;
++
++    /* SeventySeven: friendly names per executable (same list the loader uses), e.g.
++     * S77_APP_NAMES="steamwebhelper=Steam;FF8_EN=Final Fantasy VIII". The link name is
++     * what the Dock shows. */
++    if (ret)
++    {
++        const char *map = getenv("S77_APP_NAMES"), *entry, *eq, *end;
++        for (entry = map; entry && *entry; entry = end + (*end ? 1 : 0))
++        {
++            end = strchr(entry, ';');
++            if (!end) end = entry + strlen(entry);
++            eq = memchr(entry, '=', end - entry);
++            if (eq && (size_t)(eq - entry) == strlen(ret) && !strncasecmp(entry, ret, eq - entry) && end > eq + 1)
++            {
++                size_t n = end - (eq + 1);
++                if (!memchr(eq + 1, '/', n))
++                {
++                    free(ret);
++                    ret = strndup(eq + 1, n);
++                }
++                break;
++            }
++        }
++    }
+ 
+     free(exe_path_copy);
+     return ret;
