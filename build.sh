@@ -43,17 +43,17 @@ export LDFLAGS="-L$DEPS/lib -Wl,-rpath,@loader_path/../../ -Wl,-rpath,@loader_pa
 step_deps() {
   mkdir -p "$DEPS/lib"
   local from="$HOME/Library/Application Support/SeventySeven/runtime/wine-sikarugir-10.0_6/lib"
-  for f in libfreetype.6.dylib libfreetype.dylib libgnutls.30.dylib libgnutls.dylib \
-           libSDL2-2.0.0.dylib libSDL2.dylib libMoltenVK.dylib libMVK.dylib libinotify.0.dylib; do
-    [ -e "$from/$f" ] && cp -a "$from/$f" "$DEPS/lib/" || true
-  done
-  # gnutls trae dependencias (nettle, gmp, tasn1, idn2, unistring, intl, p11-kit...)
-  for f in "$from"/lib{nettle,hogweed,gmp,tasn1,idn2,unistring,intl,p11-kit,brotli,zstd,ffi,iconv}*.dylib; do
-    [ -e "$f" ] && cp -a "$f" "$DEPS/lib/" || true
-  done
+  # Todas las .dylib x86_64 del motor de referencia (freetype, gnutls y sus dependencias: z, png, bz2, nettle...)
+  cp -a "$from/"*.dylib "$DEPS/lib/" 2>/dev/null || true
   rm -f "$DEPS/lib/libMoltenVK.dylib"; cp "$DEPS/lib/libMVK.dylib" "$DEPS/lib/libMoltenVK.dylib"
   install_name_tool -id @rpath/libMoltenVK.dylib "$DEPS/lib/libMoltenVK.dylib" 2>/dev/null; codesign -f -s - "$DEPS/lib/libMoltenVK.dylib" 2>/dev/null
   ln -sf libSDL2-2.0.0.dylib "$DEPS/lib/libSDL2.dylib"
+  # Nombres internos con ruta (@rpath/archivo-real): configure los usa para saber qué cargar con dlopen.
+  for f in "$DEPS/lib/"*.dylib; do
+    [ -L "$f" ] && continue
+    id=$(otool -D "$f" | tail -1)
+    case "$id" in */*) ;; *) install_name_tool -id "@rpath/$(basename "$f")" "$f" 2>/dev/null; codesign -f -s - "$f" 2>/dev/null ;; esac
+  done
   echo "deps listas en $DEPS/lib"
 }
 
@@ -83,7 +83,10 @@ step_configure() {
 
 step_build() {
   cd "$BUILD"
-  arch -x86_64 /bin/bash -c "export PATH='$PATH' DEVELOPER_DIR='$DEVELOPER_DIR' MACOSX_DEPLOYMENT_TARGET='$MACOSX_DEPLOYMENT_TARGET'; make -j$JOBS"
+  # macOS borra DYLD_* al pasar por /bin/bash; las herramientas buscan las .dylib en la carpeta actual
+  for f in "$DEPS/lib/"*.dylib; do ln -sf "$f" "$BUILD/$(basename "$f")"; done
+  # Las herramientas de compilación (sfnt2fon, etc.) cargan freetype al ejecutarse
+  arch -x86_64 /bin/bash -c "export PATH='$PATH' DEVELOPER_DIR='$DEVELOPER_DIR' MACOSX_DEPLOYMENT_TARGET='$MACOSX_DEPLOYMENT_TARGET' DYLD_FALLBACK_LIBRARY_PATH='$DEPS/lib:/usr/lib'; make -j$JOBS"
 }
 
 step_install() {
@@ -95,6 +98,19 @@ step_install() {
   mkdir -p "$PREFIX/share/vulkan/icd.d"
   printf '{\n  "file_format_version": "1.0.0",\n  "ICD": { "library_path": "%s/lib/libMVK.dylib", "api_version": "1.4.0" }\n}\n' "$PREFIX" \
     > "$PREFIX/share/vulkan/icd.d/MoltenVK_icd.json"
+  # DXMT (D3D11 → Metal) dentro del motor: necesario para que Steam (CEF/ANGLE) dibuje su ventana en Wine 11.
+  local X="$HOME/Library/Application Support/SeventySeven/runtime/dxmt/v0.81"
+  if [ -d "$X" ]; then
+    mkdir -p "$PREFIX/lib/wine/dxmt-backup"
+    for d in d3d11 dxgi d3d10core; do
+      cp -n "$PREFIX/lib/wine/x86_64-windows/$d.dll" "$PREFIX/lib/wine/dxmt-backup/$d.x64.dll" 2>/dev/null || true
+      cp -n "$PREFIX/lib/wine/i386-windows/$d.dll" "$PREFIX/lib/wine/dxmt-backup/$d.x86.dll" 2>/dev/null || true
+    done
+    for d in d3d11 dxgi d3d10core winemetal; do
+      cp "$X/x86_64-windows/$d.dll" "$PREFIX/lib/wine/x86_64-windows/"; cp "$X/i386-windows/$d.dll" "$PREFIX/lib/wine/i386-windows/"
+    done
+    cp "$X/x86_64-unix/winemetal.so" "$PREFIX/lib/wine/x86_64-unix/"
+  fi
   echo "SeventySeven Engine instalado en $PREFIX"
 }
 

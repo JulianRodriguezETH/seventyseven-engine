@@ -20,3 +20,11 @@ vulkan-headers, molten-vk (estos últimos solo por sus encabezados).
 
 Wine es LGPL 2.1+. Cualquier cambio que hagamos al código de Wine se publica
 en este repositorio junto con el motor que se distribuya.
+
+## Estado (2026-12-19)
+
+- ✅ Compila y corre (`wine-11.0`), fuentes (FreeType) y gnutls OK.
+- ✅ Steam arranca y conecta. Con DXMT dentro del motor, la ventana de Steam se dibuja (sin DXMT queda negra, como en Wine 11 upstream).
+- ❌ La ventana de inicio de sesión falla al crear su segunda swapchain (ANGLE/DXMT: `SwapChain11::reset: Could not create additional swap chain`).
+- ❌ El token de sesión copiado desde Wine 10 no se acepta (perfil `C:\users\crossover`, datos del equipo distintos).
+- Pendiente: probar FF8 (necesita Steam con sesión iniciada) y contar EXC_GUARD.
