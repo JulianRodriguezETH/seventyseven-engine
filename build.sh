@@ -57,7 +57,16 @@ step_deps() {
   echo "deps listas en $DEPS/lib"
 }
 
+step_patch() {
+  # Parches SeventySeven sobre el código de CrossOver (se publican en patches/ por la LGPL)
+  for p in "$ROOT/patches/"*.patch; do
+    [ -e "$p" ] || continue
+    if patch -d "$SRC" -p1 -N --dry-run -s < "$p" >/dev/null 2>&1; then patch -d "$SRC" -p1 -N -s < "$p" && echo "aplicado $(basename "$p")"; else echo "ya aplicado: $(basename "$p")"; fi
+  done
+}
+
 step_configure() {
+  step_patch
   step_deps
   mkdir -p "$BUILD"
   cd "$BUILD"
@@ -116,6 +125,7 @@ step_install() {
 
 case "${1:-all}" in
   deps) step_deps ;;
+  patch) step_patch ;;
   configure) step_configure ;;
   build) step_build ;;
   install) step_install ;;

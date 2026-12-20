@@ -1,0 +1,37 @@
+--- a/dlls/win32u/vulkan.c	2026-12-19 19:44:41
++++ b/dlls/win32u/vulkan.c	2026-12-19 19:48:41
+@@ -26,6 +26,8 @@
+ 
+ #include <dlfcn.h>
+ #include <pthread.h>
++#include <stdlib.h>
++#include <sys/mman.h>
+ #include <unistd.h>
+ 
+ #include "ntstatus.h"
+@@ -213,6 +215,11 @@
+         ERR( "NtAllocateVirtualMemory failed\n" );
+         return VK_ERROR_OUT_OF_HOST_MEMORY;
+     }
++
++    /* SeventySeven: en procesos sin DEP (juegos viejos de 32 bits) Wine fuerza PROT_EXEC en toda la
++     * memoria. macOS no deja que la GPU (IOKit/Metal) use páginas ejecutables y dispara EXC_GUARD
++     * en cada acceso: el juego cae a 1-2 FPS. La memoria importada a Vulkan nunca se ejecuta. */
++    if (!getenv( "WINE_VK_KEEP_EXEC" )) mprotect( mapping, alloc_size, PROT_READ | PROT_WRITE );
+ 
+     if ((res = device->p_vkGetMemoryHostPointerPropertiesEXT( device->host.device, VK_EXTERNAL_MEMORY_HANDLE_TYPE_HOST_ALLOCATION_BIT_EXT,
+                                                               mapping, &props )))
+@@ -505,7 +512,12 @@
+     }
+     physical_device->extensions = extensions;
+ 
+-    if (zero_bits && physical_device->extensions.has_VK_EXT_map_memory_placed && physical_device->extensions.has_VK_KHR_map_memory2)
++    /* SeventySeven: WINE_VK_NO_PLACED_MAP=1 evita VK_EXT_map_memory_placed en WOW64.
++     * En macOS 27 + MoltenVK el placed map remapea sobre la reserva de 32 bits y provoca
++     * tormentas de EXC_GUARD (el juego cae a 1-2 FPS). Se usa VK_EXT_external_memory_host. */
++    if (zero_bits && getenv( "WINE_VK_NO_PLACED_MAP" ))
++        TRACE( "VK_EXT_map_memory_placed disabled by WINE_VK_NO_PLACED_MAP\n" );
++    else if (zero_bits && physical_device->extensions.has_VK_EXT_map_memory_placed && physical_device->extensions.has_VK_KHR_map_memory2)
+     {
+         VkPhysicalDeviceMapMemoryPlacedFeaturesEXT map_placed_feature = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MAP_MEMORY_PLACED_FEATURES_EXT};
+         VkPhysicalDeviceFeatures2 features = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &map_placed_feature};
