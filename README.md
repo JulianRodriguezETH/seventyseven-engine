@@ -34,10 +34,6 @@ The games and the tunnels themselves are **not** here. Every tunnel needs your o
 
 Not a patch, but required: `CX_REPORT_REAL_USERNAME=1` — CrossOver always reports the user "crossover"; with it, Steam recognises a saved sign-in.
 
-<p align="center">
-  <img src="docs/lamia3.jpg" alt="" height="220">
-</p>
-
 ## Downloads
 
 The SeventySeven app downloads these automatically. They are listed in
