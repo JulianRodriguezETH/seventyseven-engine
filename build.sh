@@ -105,7 +105,7 @@ step_install() {
   cp -a "$DEPS/lib/"*.dylib "$PREFIX/lib/"
   # Vulkan → MoltenVK
   mkdir -p "$PREFIX/share/vulkan/icd.d"
-  printf '{\n  "file_format_version": "1.0.0",\n  "ICD": { "library_path": "%s/lib/libMVK.dylib", "api_version": "1.4.0" }\n}\n' "$PREFIX" \
+  printf '{\n  "file_format_version": "1.0.0",\n  "ICD": { "library_path": "../../../lib/libMVK.dylib", "api_version": "1.4.0" }\n}\n' \
     > "$PREFIX/share/vulkan/icd.d/MoltenVK_icd.json"
   # DXMT (D3D11 → Metal) dentro del motor: necesario para que Steam (CEF/ANGLE) dibuje su ventana en Wine 11.
   local X="$HOME/Library/Application Support/SeventySeven/runtime/dxmt/v0.81"
